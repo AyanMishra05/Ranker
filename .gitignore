@@ -32,10 +32,27 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+!.env.example
 
 # vercel
 .vercel
 
+# uploaded resumes (sensitive, local only)
+/uploads/
+
+# local dev/test tooling artifacts
+/scripts/screenshots/
+/scripts/fixtures/
+
+# auto-generated AI-agent skill reference docs (Prisma CLI docs, duplicated
+# per tool convention) — not application code
+/.agents/
+/.claude/
+/.windsurf/
+skills-lock.json
+
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+/src/generated/prisma

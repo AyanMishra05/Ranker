@@ -1,0 +1,343 @@
+// Prisma schema for the AI Resume Screening & Ranking Platform.
+// See prisma.config.ts for the DATABASE_URL wiring.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum RequirementType {
+  MUST_HAVE
+  NICE_TO_HAVE
+}
+
+enum RequirementCategory {
+  SKILL
+  EXPERIENCE
+  EDUCATION
+  ROLE
+  CERTIFICATION
+}
+
+enum ScreeningJobStatus {
+  DRAFT
+  PROCESSING
+  READY
+}
+
+enum EmploymentType {
+  FULL_TIME
+  PART_TIME
+  CONTRACT
+  INTERNSHIP
+}
+
+enum ResumeStatus {
+  PENDING
+  PARSING
+  PARSED
+  FAILED
+  DUPLICATE
+}
+
+enum SkillCategory {
+  LANGUAGE
+  FRAMEWORK
+  DATABASE
+  CLOUD
+  TOOL
+  PLATFORM
+  DOMAIN
+}
+
+enum Recommendation {
+  STRONG_MATCH
+  GOOD_MATCH
+  POTENTIAL_MATCH
+  WEAK_MATCH
+  NOT_A_MATCH
+}
+
+enum DecisionType {
+  NONE
+  SHORTLIST
+  REJECT
+  MAYBE
+}
+
+enum ProcessingJobType {
+  PARSE_RESUMES
+  SCORE_CANDIDATES
+  CATEGORIZE_CANDIDATES
+}
+
+enum TechCategory {
+  FULL_STACK
+  FRONTEND
+  BACKEND
+  DATA_SCIENCE
+  DATA_ANALYTICS
+  AI_ML
+  GENAI_LLM
+  DATA_ENGINEERING
+  DEVOPS_CLOUD
+  CYBERSECURITY
+  MOBILE
+  QA_TESTING
+  UI_UX_DESIGN
+  PRODUCT_MANAGEMENT
+  OTHER
+}
+
+enum ProcessingJobStatus {
+  PENDING
+  RUNNING
+  COMPLETED
+  COMPLETED_WITH_ERRORS
+  FAILED
+}
+
+model ScreeningJob {
+  id                 String             @id @default(cuid())
+  title              String
+  jobDescription     String
+  location           String?
+  employmentType     EmploymentType?
+  minEducation       String?
+  experienceRequired String?
+  status             ScreeningJobStatus @default(DRAFT)
+  scoringWeights     Json
+  isDemo             Boolean            @default(false)
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  requirements   JobRequirement[]
+  resumes        Resume[]
+  candidates     Candidate[]
+  scores         CandidateScore[]
+  processingJobs ProcessingJob[]
+
+  @@index([createdAt])
+}
+
+model JobRequirement {
+  id             String              @id @default(cuid())
+  screeningJobId String
+  screeningJob   ScreeningJob        @relation(fields: [screeningJobId], references: [id], onDelete: Cascade)
+  type           RequirementType
+  category       RequirementCategory
+  label          String
+  normalizedKey  String
+  createdAt      DateTime            @default(now())
+
+  @@index([screeningJobId])
+}
+
+model Resume {
+  id               String        @id @default(cuid())
+  screeningJobId   String?
+  screeningJob     ScreeningJob? @relation(fields: [screeningJobId], references: [id], onDelete: Cascade)
+  originalFilename String
+  storedPath       String
+  fileHash         String
+  fileType         String
+  sizeBytes        Int
+  status           ResumeStatus  @default(PENDING)
+  errorMessage     String?
+  rawText          String?
+  createdAt        DateTime      @default(now())
+
+  candidate Candidate?
+
+  @@index([screeningJobId])
+  @@index([screeningJobId, fileHash])
+}
+
+model Candidate {
+  id             String        @id @default(cuid())
+  resumeId       String        @unique
+  resume         Resume        @relation(fields: [resumeId], references: [id], onDelete: Cascade)
+  screeningJobId String?
+  screeningJob   ScreeningJob? @relation(fields: [screeningJobId], references: [id], onDelete: Cascade)
+
+  name         String?
+  email        String?
+  phone        String?
+  location     String?
+  linkedinUrl  String?
+  githubUrl    String?
+  portfolioUrl String?
+
+  currentRole             String?
+  totalYearsExperience    Float?
+  relevantYearsExperience Float?
+  educationJson           Json?
+  certificationsJson      Json?
+
+  createdAt DateTime @default(now())
+
+  skills        CandidateSkill[]
+  experiences   CandidateExperience[]
+  score         CandidateScore?
+  category      CandidateCategory?
+  categoryScore CandidateCategoryScore?
+  decision      RecruiterDecision?
+  notes         Note[]
+
+  @@index([screeningJobId])
+}
+
+model CandidateCategory {
+  id                  String       @id @default(cuid())
+  candidateId         String       @unique
+  candidate           Candidate    @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  primaryCategory     TechCategory
+  primaryConfidence   Float
+  secondaryCategories Json
+  reasoning           String?
+  createdAt           DateTime     @default(now())
+
+  @@index([primaryCategory])
+}
+
+model CandidateCategoryScore {
+  id          String       @id @default(cuid())
+  candidateId String       @unique
+  candidate   Candidate    @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  category    TechCategory
+
+  overallScore     Float
+  skillDepthScore  Float
+  projectScore     Float
+  experienceScore  Float
+  breadthScore     Float
+  seniorityScore   Float
+  consistencyScore Float
+
+  strengths   Json
+  gaps        Json
+  explanation String?
+
+  computedAt DateTime @default(now())
+
+  @@index([category])
+  @@index([category, overallScore])
+}
+
+model CandidateSkill {
+  id              String        @id @default(cuid())
+  candidateId     String
+  candidate       Candidate     @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  skillName       String
+  normalizedSkill String
+  category        SkillCategory
+  evidenceSnippet String?
+
+  @@index([candidateId])
+  @@index([normalizedSkill])
+}
+
+model CandidateExperience {
+  id          String    @id @default(cuid())
+  candidateId String
+  candidate   Candidate @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  title       String?
+  company     String?
+  startDate   String?
+  endDate     String?
+  description String?
+
+  @@index([candidateId])
+}
+
+model CandidateScore {
+  id             String       @id @default(cuid())
+  candidateId    String       @unique
+  candidate      Candidate    @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  screeningJobId String
+  screeningJob   ScreeningJob @relation(fields: [screeningJobId], references: [id], onDelete: Cascade)
+
+  overallScore    Float
+  skillsScore     Float
+  experienceScore Float
+  roleScore       Float
+  projectScore    Float
+  educationScore  Float
+  seniorityScore  Float
+  niceToHaveScore Float
+
+  mustHaveMatched Int
+  mustHaveTotal   Int
+
+  strengths           Json
+  missing             Json
+  matchedRequirements Json
+  evidence            Json
+
+  recommendation Recommendation
+  explanation    String?
+
+  computedAt DateTime @default(now())
+
+  @@index([screeningJobId])
+  @@index([screeningJobId, overallScore])
+}
+
+model RecruiterDecision {
+  id          String       @id @default(cuid())
+  candidateId String       @unique
+  candidate   Candidate    @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  decision    DecisionType @default(NONE)
+  updatedAt   DateTime     @updatedAt
+}
+
+model Note {
+  id          String    @id @default(cuid())
+  candidateId String
+  candidate   Candidate @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  body        String
+  createdAt   DateTime  @default(now())
+
+  @@index([candidateId])
+}
+
+model ProcessingJob {
+  id               String              @id @default(cuid())
+  screeningJobId   String?
+  screeningJob     ScreeningJob?       @relation(fields: [screeningJobId], references: [id], onDelete: Cascade)
+  type             ProcessingJobType
+  status           ProcessingJobStatus @default(PENDING)
+  totalItems       Int                 @default(0)
+  processedItems   Int                 @default(0)
+  failedItems      Int                 @default(0)
+  currentItemLabel String?
+  errorLog         Json?
+  startedAt        DateTime?
+  finishedAt       DateTime?
+  createdAt        DateTime            @default(now())
+
+  @@index([screeningJobId])
+}
+
+model SkillSynonym {
+  id        String        @id @default(cuid())
+  canonical String
+  variant   String        @unique
+  category  SkillCategory
+
+  @@index([canonical])
+}
+
+model AppSettings {
+  id                  String   @id @default("singleton")
+  scoringWeights      Json
+  aiBaseUrl           String?
+  aiApiKey            String?
+  aiModel             String?
+  processingBatchSize Int      @default(5)
+  updatedAt           DateTime @updatedAt
+}
